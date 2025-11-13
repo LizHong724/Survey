@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Attention & Reading Survey</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f9fb;
+        }
+        .container-card {
+            max-width: 800px;
+            min-height: 70vh;
+            background-color: white;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 5px 10px -5px rgba(0, 0, 0, 0.04);
+        }
+        .radio-label {
+            display: flex;
+            align-items: center;
+            padding: 10px 12px;
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            margin-bottom: 8px;
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+        .radio-label:hover {
+            border-color: #3b82f6;
+        }
+        input[type="radio"]:checked + .radio-text {
+            color: #3b82f6;
+            font-weight: 600;
+        }
+        input[type="checkbox"]:checked + .checkbox-text {
+            color: #10b981;
+            font-weight: 600;
+        }
+        .passage-content {
+            border: 1px solid #e5e7eb;
+            padding: 20px;
+            border-radius: 12px;
+            background-color: #fcfdff;
+            line-height: 1.7;
+            text-align: justify;
+        }
+    </style>
+</head>
+<body class="p-4 sm:p-8 flex justify-center items-start">
+
+    <div id="app-container" class="container-card w-full mt-8 rounded-xl p-6 sm:p-10">
+    </div>
+
+    <script>
+        // --- Application State and Data Model ---
+        let currentPage = 1;
+        let readingStartTime = 0;
+        let readingEndTime = 0;
+        let readingDuration = 0; // Stored in milliseconds
+
+        let surveyData = { 
+            // Consent
+            consentAgreed: false,
+            // Section 1: Short form video/content consumption
+            gradeLevel: '',
+            q1_a: '',
+            q1_b: '',
+            q1_c: [], // Checkbox (array of platforms)
+            q1_d: '',
+            q1_e: '',
+            q1_f: '',
+            // Duration field key MUST match 'server.js' key.
+            finalReadingDuration: 0, // Key used in server.js to insert into 'readingDuration' DB column
+            // Reading Quiz (New 7 questions)
+            quiz_q1: '',
+            quiz_q2: '',
+            quiz_q3: '',
+            quiz_q4: '',
+            quiz_q5: '',
+            quiz_q6: '',
+            quiz_q7: '',
+            // Section 2: Attention span (Self-reported)
+            q2_a: '',
+            q2_b: '',
+            q2_c: '',
+        };
+
+        // --- Passage Data (Updated) ---
+        const singlePassage = {
+            title: "Second Draft Survey Question for Reading Comprehension",
+            source: 'From “What Is Greenwashing? What You Need to Know and How to Avoid It” (By Alyssa Hardy, <i class="italic">Teen Vogue</i>, November 6th, 2025)',
+            content: "Greenwashing describes the deceptive practice where companies \"portray themselves as environmentally responsible without making meaningful changes.\" This strategy exploits \"the growing demand for sustainable and ethical products,\" often making it difficult for consumers to distinguish genuinely green brands from those merely marketing an eco-friendly image. The article underscores that \"many businesses invest more in marketing their eco-friendly image than in actually reducing their environmental impact.\" Labels bearing vague terms like 'natural' or 'eco-friendly' often lack clear regulatory standards, resulting in consumer confusion and misplaced trust. This makes greenwashing a significant barrier to real environmental progress. Experts emphasize the need to \"look beyond green claims and demand transparency\" by researching product certifications and company practices. One contributor points out, \"True sustainability requires action, not just advertising,\" urging consumers to stay informed and cautious. Additionally, the article explains how greenwashing can harm efforts to combat climate change by giving consumers and policymakers a false sense of security. It warns that without critical scrutiny, greenwashing undermines public trust and slows genuine sustainability initiatives. In conclusion, the article calls for increased awareness and vigilance, reminding readers that a \"commitment to environmental responsibility must be backed by concrete actions,\" not just marketing words."
+        };
+        
+        const quizQuestions = [
+            { key: 'quiz_q1', label: "1. What is the main idea of the passage?", options: ["A) Greenwashing is a helpful marketing strategy for companies.", "B) Greenwashing misleads consumers by falsely presenting companies as environmentally responsible.", "C) All companies that claim to be green are genuinely sustainable.", "D) Consumers easily identify which brands are greenwashing."] },
+            { key: 'quiz_q2', label: "2. According to the passage, why do companies engage in greenwashing?", options: ["A) To genuinely reduce their environmental impact.", "B) To meet strict environmental regulations.", "C) To capitalize on consumer demand for sustainable products without major changes.", "D) To invest heavily in product certifications."] },
+            { key: 'quiz_q3', label: "3. What does the passage suggest about labels like “natural” and “eco-friendly”?", options: ["A) They have clear, strict regulations.", "B) They are sometimes vague and confusing to consumers.", "C) Every product with these labels is fully sustainable.", "D) They are rarely used in marketing."] },
+            { key: 'quiz_q4', label: '4. In the sentence “True sustainability requires action, not just advertising,” what does “sustainability” most nearly mean?', options: ["A) Marketing strategy", "B) Genuine long-term commitment to environmentally friendly practices", "C) Financial success", "D) Temporary trend"] },
+            { key: 'quiz_q5', label: "5. What can be inferred about the effects of greenwashing on environmental progress?", options: ["A) It helps accelerate action on climate change.", "B) It creates a false sense of security and can slow down real progress.", "C) It encourages consumers to buy more sustainable products.", "D) It has no impact on public perception."] },
+            { key: 'quiz_q6', label: "6. How would you describe the tone of the article?", options: ["A) Neutral and indifferent", "B) Critical but hopeful", "C) Dismissive and sarcastic", "D) Overly optimistic"] },
+            { key: 'quiz_q7', label: "7. Why does the article emphasize the need for “transparency” and consumer awareness?", options: ["A) So consumers can better understand marketing techniques.", "B) So companies can improve advertising.", "C) So consumers can identify genuinely sustainable products and support true environmental responsibility.", "D) So consumers can avoid buying all products labeled green."] },
+        ];
+
+
+        // --- Utility Functions ---
+
+        const getRadioValue = (name) => {
+            const checked = document.querySelector(`input[name="${name}"]:checked`);
+            return checked ? checked.value : '';
+        };
+        
+        const getCheckboxValue = (name) => {
+             const checked = document.querySelector(`input[name="${name}"]:checked`);
+             return checked ? true : false;
+        }
+
+        const getCheckboxValues = (name) => {
+            const checkedBoxes = document.querySelectorAll(`input[name="${name}"]:checked`);
+            return Array.from(checkedBoxes).map(cb => cb.value);
+        };
+        
+        // Function to reset the survey data and state
+        const resetSurvey = () => {
+            currentPage = 1;
+            readingStartTime = 0;
+            readingEndTime = 0;
+            readingDuration = 0;
+            // Re-initialize surveyData
+            surveyData = { 
+                consentAgreed: false, gradeLevel: '', q1_a: '', q1_b: '', q1_c: [], 
+                q1_d: '', q1_e: '', q1_f: '', 
+                finalReadingDuration: 0,
+                quiz_q1: '', quiz_q2: '', quiz_q3: '', quiz_q4: '', quiz_q5: '', quiz_q6: '', quiz_q7: '',
+                q2_a: '', q2_b: '', q2_c: '',
+            };
+        };
+
+
+        // --- Navigation and State Management (NODE/EXPRESS API LOGIC APPLIED) ---
+
+        const handleNext = (e) => {
+            e.preventDefault();
+
+            if (currentPage === 1) {
+                // Collect consent state (move regardless of check)
+                surveyData.consentAgreed = getCheckboxValue('consentAgreed');
+
+                // Move to Page 2 (Survey 1)
+                currentPage = 2;
+
+            } else if (currentPage === 2) {
+                // Collect and validate Survey 1 data
+                surveyData.gradeLevel = getRadioValue('gradeLevel');
+                surveyData.q1_a = getRadioValue('q1_a');
+                surveyData.q1_b = getRadioValue('q1_b');
+                surveyData.q1_c = getCheckboxValues('q1_c');
+                surveyData.q1_d = getRadioValue('q1_d');
+                surveyData.q1_e = getRadioValue('q1_e');
+                surveyData.q1_f = getRadioValue('q1_f');
+
+                // Basic validation
+                if (!surveyData.gradeLevel || !surveyData.q1_a || !surveyData.q1_b || !surveyData.q1_d || !surveyData.q1_e || !surveyData.q1_f || surveyData.q1_c.length === 0) {
+                    alertModal('Please answer ALL questions in the first survey before proceeding. (Select at least one option for the checkbox question.)', 'Error');
+                    return;
+                }
+
+                // Move to Page 3 (Survey 2 - Attention Span) <-- NEW ORDER
+                currentPage = 3;
+
+            } else if (currentPage === 3) {
+                 // Collect and validate Survey 2 data <-- NEW ORDER
+                surveyData.q2_a = getRadioValue('q2_a');
+                surveyData.q2_b = getRadioValue('q2_b');
+                surveyData.q2_c = getRadioValue('q2_c');
+
+                if (!surveyData.q2_a || !surveyData.q2_b || !surveyData.q2_c) {
+                    alertModal('Please answer all questions in the attention span survey before proceeding.', 'Error');
+                    return;
+                }
+                
+                // Move to Page 4 (Reading Passage & Quiz) and START TIMER <-- NEW ORDER
+                readingStartTime = performance.now();
+                currentPage = 4;
+
+            } else if (currentPage === 4) {
+                // Stop Timer and calculate duration <-- NEW ORDER
+                readingEndTime = performance.now();
+                const duration = readingEndTime - readingStartTime;
+                surveyData.finalReadingDuration = Math.round(duration); // Store duration in ms for submission
+
+                // Collect and validate Quiz data
+                let quizValid = true;
+                for (let i = 1; i <= 7; i++) {
+                    const key = `quiz_q${i}`;
+                    // Note: Radio value is captured as 'A', 'B', 'C', 'D'
+                    surveyData[key] = getRadioValue(key);
+                    if (!surveyData[key]) {
+                        quizValid = false;
+                        break;
+                    }
+                }
+
+                if (!quizValid) {
+                    alertModal('Please answer ALL 7 reading comprehension questions before submitting.', 'Error');
+                    return;
+                }
+                
+                // --- SUBMISSION LOGIC: Send data to the Node/Express server (server.js) ---
+                
+                fetch('http://localhost:3000/api/submit', { 
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(surveyData)
+                })
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error(`HTTP status ${response.status}: Submission failed on the server.`);
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    // Show completion message
+                    alertModal('The survey is complete and data has been saved! Thank you for participating!', 'Survey Complete!');
+                    // Reset state and go back to Page 1
+                    resetSurvey();
+                    render();
+                })
+                .catch((error) => {
+                    console.error('Submission Error:', error);
+                    alertModal(`An error occurred while submitting the survey: ${error.message}. Please ensure the Node.js Express server (server.js) is running correctly on port 3000.`, 'Submission Failed');
+                });
+                
+                return; // Prevent immediate rendering, wait for fetch result
+            }
+            
+            render();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+
+
+        // --- Rendering Functions for Each Page ---
+        
+        const renderPage1 = () => {
+            const consentText = `
+                <p class="font-bold mb-3">Invitation to Participate:</p>
+                <p class="mb-3">I am invited to participate in the research study entitled Impact of Short-form content on Student Attention Span and Literacy Skills conducted by Ms Liz Hong for the course Introduction to Research in Education (EDU5190 DS20).</p>
+                
+                <p class="font-bold mb-3">Purpose of the Study:</p>
+                <p class="mb-3">I understand that the purpose of the study is to discover the impact of short-form content consumption on students’ attention span when it comes to literacy skills (ex> reading comprehension, vocabulary, etc.).</p>
+                
+                <p class="font-bold mb-3">Participation:</p>
+                <p class="mb-3">My participation will consist essentially of one 2 minutes questionnaire and one short reading passage, and follow up quiz that will take about 10-15 minutes in total to test our literacy skills. The survey can be taken anytime during the scheduled window from November 17th to November 24th, 2025.</p>
+
+                <p class="font-bold mb-3">Risks:</p>
+                <p class="mb-3">I understand that since my participation in this study will entail that I volunteer information related to my short-form media usage and my literacy skills, it may cause me to feel mild discomfort, self-consciousness, or embarrassment when reflecting on my media habits or performance on literacy-related tasks. There is also a minimal risk of psychological discomfort if I become aware of personal habits or abilities I had not previously reflected upon. I have received assurance from the researcher that every effort will be made to minimize these risks. Specifically, all data will be kept strictly confidential, and my responses will be anonymized so that no identifying information will be linked to my answers. I may skip any question I do not wish to answer or withdraw from the study at any time without penalty or negative consequences. The researcher will also ensure that the study environment is supportive and nonjudgmental, and that any feedback provided is general and not personally evaluative.</p>
+
+                <p class="font-bold mb-3">Benefits:</p>
+                <p class="mb-3">My participation in this study will provide an opportunity for me to talk about teenage short-form consumption and its effect on us in terms of literacy.</p>
+
+                <p class="font-bold mb-3">Confidentiality and Anonymity:</p>
+                <p class="mb-3">I have received assurance from the researcher that the information I will share will remain strictly confidential by not displaying personal information in the research report. The contents will be used only for this course (EDU5190 DS20). Anonymity will be protected in the following manner: Participant names will not be collected therefore, will not appear in any reports or publications, and all results will be presented in aggregate form. Data will be stored securely and accessible only to the researcher.</p>
+
+                <p class="font-bold mb-3">Conservation of data:</p>
+                <p class="mb-3">Any hard copies or electronic copies of data collected through Google questionnaire and short quizzes will be kept by the course instructor, Dr. Rita Forte, in a locked cabinet in a university office and will be destroyed one year after the end of the course.</p>
+
+                <p class="font-bold mb-3">Voluntary Participation:</p>
+                <p class="mb-3">I am under no obligation to participate and if I choose to participate, I may withdraw from the study at any time and/or refuse to answer any questions. If I choose to withdraw, all data gathered until the time of withdrawal will be destroyed and will not be included in the study results.</p>
+
+                <p class="font-bold mb-3">Acceptance:</p>
+                <p class="mb-6">I agree to participate in the above research study conducted by Ms Liz Hong of the Faculty of Education, University of Ottawa, which is under the supervision of Dr. Rita Forte. I understand that by accepting to participate I am in no way waiving my right to withdraw from the study.</p>
+
+                <p class="font-bold mb-6">If I have any questions about the study, I may contact the student and/or the supervising professor:
+                <br>Ms. Liz Hong, <a href="mailto:lizhong@branksome.asia" class="text-blue-500 hover:underline">lizhong@branksome.asia</a>
+                <br>Dr. Rita Forte, <a href="mailto:rforte@uottawa.ca" class="text-blue-500 hover:underline">rforte@uottawa.ca</a>
+                </p>
+            `;
+
+            return `
+                <h1 class="text-3xl font-bold text-gray-900 mb-6">Research Consent Form</h1>
+                <div class="passage-content text-sm text-gray-700 mb-8">
+                    ${consentText}
+                </div>
+
+                <form id="consent-form">
+                    <div class="flex items-center mb-6 p-4 bg-yellow-50 rounded-lg border border-yellow-200">
+                        <input
+                            type="checkbox"
+                            name="consentAgreed"
+                            id="consentAgreed"
+                            class="form-checkbox h-5 w-5 text-green-600 focus:ring-green-500 rounded border-gray-300"
+                            ${surveyData.consentAgreed ? 'checked' : ''}
+                        >
+                        <label for="consentAgreed" class="ml-3 text-base font-semibold text-gray-800">
+                            By checking this box, I understand that I am consenting to the terms and conditions of this survey.
+                        </label>
+                    </div>
+
+                    <button type="submit" class="w-full sm:w-auto px-8 py-3 bg-blue-600 text-white font-bold text-lg rounded-xl hover:bg-blue-700 transition duration-150 shadow-md">
+                        Go to Next Page (Start Survey)
+                    </button>
+                </form>
+            `;
+        };
+
+
+        const renderPage2 = () => {
+            const questionData = [
+                {
+                    key: 'gradeLevel',
+                    label: "Which grade level are you in?",
+                    options: ['G11', 'G12']
+                },
+                {
+                    key: 'q1_a',
+                    label: "a) How many hours per day do you spend on social media platforms?",
+                    options: ['Less than 1 hr', '1-2', '2-4', '4-6', 'More than 6 hours']
+                },
+                {
+                    key: 'q1_b',
+                    label: "b) How many of those times do you spend on short-form video content consumption?",
+                    options: ['Less than 30 min', '1-2 hr', '2-4 hr', '4-6 hr', 'More than 6 hours']
+                },
+                {
+                    key: 'q1_c',
+                    label: "c) Which platform(s) do you use most often? (Select all)",
+                    type: 'checkbox',
+                    options: ['Tiktok', 'Instagram', 'YouTube', 'Snapchat', 'RedNote', 'Weibo']
+                },
+                {
+                    key: 'q1_d',
+                    label: "d) On average how many short-form videos do you watch in one sitting?",
+                    options: ['Less than 10', '10-20', '20-40', 'More than 40']
+                },
+                {
+                    key: 'q1_e',
+                    label: "e) When you open the app, how long do you usually stay on them before stopping?",
+                    options: ['Less than 10 min', '10-30 min', '30-60 min', 'More than 1 hr']
+                },
+                {
+                    key: 'q1_f',
+                    label: "f) How many times during the day do you open short-form apps unintentionally? (out of habit)",
+                    options: ['0-2 time a day', '3-5 times per day', '6-10 times per day', '11-15 times per day', 'More than 15 times per day']
+                },
+            ];
+
+            const formHtml = questionData.map(q => {
+                const inputType = q.type === 'checkbox' ? 'checkbox' : 'radio';
+                const inputName = q.key;
+                const savedValue = q.type === 'checkbox' ? surveyData[q.key] : [surveyData[q.key]]; 
+
+                const optionsHtml = q.options.map(option => `
+                    <label class="radio-label">
+                        <input
+                            type="${inputType}"
+                            name="${inputName}"
+                            value="${option}"
+                            class="form-radio h-5 w-5 text-blue-600 focus:ring-blue-500 rounded border-gray-300"
+                            ${savedValue.includes(option) ? 'checked' : ''}
+                        >
+                        <span class="radio-text ml-3 text-gray-700">${option}</span>
+                    </label>
+                `).join('');
+
+                return `
+                    <div class="mb-8 p-4 bg-gray-50 rounded-lg">
+                        <p class="text-lg font-semibold text-gray-800 mb-4">${q.label}</p>
+                        <div class="${q.type === 'checkbox' ? 'grid md:grid-cols-2 gap-2' : 'space-y-2'}">
+                            ${optionsHtml}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            return `
+                <h1 class="text-3xl font-bold text-gray-900 mb-2">Survey - Section #1</h1>
+                <p class="text-xl text-blue-600 font-semibold mb-8">Short-form Video/Content Consumption</p>
+
+                <form id="survey-form-1">
+                    ${formHtml}
+                    <button type="submit" class="w-full sm:w-auto px-8 py-3 bg-blue-600 text-white font-bold text-lg rounded-xl hover:bg-blue-700 transition duration-150 shadow-md">
+                        Go to Attention Span Survey
+                    </button>
+                </form>
+            `;
+        };
+        
+        // **NEW PAGE 3** (Previously Page 4, now moved before reading)
+        const renderPage3 = () => {
+            const questionData = [
+                {
+                    key: 'q2_a',
+                    label: "a) I find it difficult to focus on a single task for more than 15 min.",
+                    options: ['Strongly disagree', 'Disagree', 'Neutral', 'Agree', 'Strongly Agree']
+                },
+                {
+                    key: 'q2_b',
+                    label: "b) I often switch between apps/tasks when I study or read. (or daily chores?)",
+                    options: ['Never', 'Rarely', 'Sometimes', 'Often', 'Always']
+                },
+                {
+                    key: 'q2_c',
+                    label: "c) I feel more easily distracted compared to a year ago.",
+                    options: ['Strongly disagree', 'Disagree', 'Neutral', 'Agree', 'Strongly Agree']
+                },
+            ];
+
+            const formHtml = questionData.map(q => {
+                const inputName = q.key;
+                const savedValue = surveyData[q.key];
+
+                const optionsHtml = q.options.map(option => `
+                    <label class="radio-label">
+                        <input
+                            type="radio"
+                            name="${inputName}"
+                            value="${option}"
+                            class="form-radio h-5 w-5 text-blue-600 focus:ring-blue-500 rounded border-gray-300"
+                            ${savedValue === option ? 'checked' : ''}
+                        >
+                        <span class="radio-text ml-3 text-gray-700">${option}</span>
+                    </label>
+                `).join('');
+
+                return `
+                    <div class="mb-8 p-4 bg-gray-50 rounded-lg">
+                        <p class="text-lg font-semibold text-gray-800 mb-4">${q.label}</p>
+                        <div class="space-y-2">
+                            ${optionsHtml}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            return `
+                <h1 class="text-3xl font-bold text-gray-900 mb-2">Survey - Section #2</h1>
+                <p class="text-xl text-purple-600 font-semibold mb-8">Attention Span (Self-reported)</p>
+
+                <form id="survey-form-2">
+                    ${formHtml}
+                    <button type="submit" class="w-full sm:w-auto px-8 py-3 bg-purple-600 text-white font-bold text-lg rounded-xl hover:bg-purple-700 transition duration-150 shadow-md">
+                        Go to Reading Assessment
+                    </button>
+                </form>
+            `;
+        };
+
+        // **NEW PAGE 4** (Previously Page 3, now moved after Q2 survey)
+        const renderPage4 = () => {
+            const passageHtml = `
+                <div class="mb-10">
+                    <h2 class="text-xl font-bold text-gray-900 mb-1" style="font-size: 16px;">${singlePassage.title}</h2>
+                    <p class="text-sm font-bold text-gray-600 mb-4" style="font-size: 11px;">${singlePassage.source}</p>
+                    <div class="passage-content text-gray-700 mb-10">
+                        <p>${singlePassage.content}</p>
+                    </div>
+                </div>
+            `;
+            
+            const quizHtml = `
+                <h2 class="text-2xl font-bold text-gray-900 mb-6 border-t pt-4">Reading Comprehension Quiz</h2>
+                <form id="quiz-form">
+                    ${renderQuizQuestions()}
+                    <button type="submit" class="w-full sm:w-auto px-8 py-3 bg-green-600 text-white font-bold text-lg rounded-xl hover:bg-green-700 transition duration-150 shadow-md">
+                        Submit Quiz & Finish Survey
+                    </button>
+                </form>
+            `;
+
+            return `
+                <h1 class="text-3xl font-bold text-gray-900 mb-2">Reading and Assessment (Final Step)</h1>
+                <p class="text-lg text-red-600 font-semibold mb-6">
+                    Read the passage below carefully. Your reading time is being measured, and you must answer the questions immediately after reading.
+                </p>
+
+                ${passageHtml}
+                ${quizHtml}
+            `;
+        };
+
+        const renderQuizQuestions = () => {
+             return quizQuestions.map(q => {
+                const inputName = q.key;
+                const savedValue = surveyData[q.key];
+
+                const optionsHtml = q.options.map(option => `
+                    <label class="radio-label">
+                        <input
+                            type="radio"
+                            name="${inputName}"
+                            value="${option.substring(0, 1)}"
+                            class="form-radio h-5 w-5 text-blue-600 focus:ring-blue-500 rounded border-gray-300"
+                            ${savedValue === option.substring(0, 1) ? 'checked' : ''}
+                        >
+                        <span class="radio-text ml-3 text-gray-700">${option}</span>
+                    </label>
+                `).join('');
+
+                return `
+                    <div class="mb-8 p-4 bg-gray-50 rounded-lg">
+                        <p class="text-lg font-semibold text-gray-800 mb-4">${q.label}</p>
+                        <div class="space-y-2">
+                            ${optionsHtml}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        };
+
+
+        // --- Main Render Loop and Event Handlers ---
+
+        const render = () => {
+            const container = document.getElementById('app-container');
+            container.innerHTML = ''; // Clear previous content
+
+            let htmlContent = '';
+            let formId = null;
+
+            // Updated page routing:
+            if (currentPage === 1) {
+                htmlContent = renderPage1();
+                formId = 'consent-form';
+            } else if (currentPage === 2) {
+                htmlContent = renderPage2();
+                formId = 'survey-form-1';
+            } else if (currentPage === 3) {
+                htmlContent = renderPage3(); // Q2 Survey
+                formId = 'survey-form-2';
+            } else if (currentPage === 4) {
+                htmlContent = renderPage4(); // Reading and Quiz
+                formId = 'quiz-form';
+            } 
+
+            container.innerHTML = htmlContent;
+
+            // Attach event listeners after content is added
+            if (formId) {
+                document.getElementById(formId)?.addEventListener('submit', handleNext);
+            }
+            
+            // For Page 1's checkbox state preservation on back/refresh
+            if (currentPage === 1 && document.getElementById('consentAgreed')) {
+                 document.getElementById('consentAgreed').checked = surveyData.consentAgreed;
+                 document.getElementById('consentAgreed').addEventListener('change', (e) => {
+                     surveyData.consentAgreed = e.target.checked;
+                 });
+            }
+        };
+
+        const alertModal = (message, title) => {
+            // Simple way to show messages
+            const existingModal = document.getElementById('custom-alert-modal');
+            if (existingModal) existingModal.remove();
+
+            const modal = document.createElement('div');
+            modal.id = 'custom-alert-modal';
+            modal.className = 'fixed inset-0 bg-gray-900 bg-opacity-75 z-50 flex justify-center items-center transition-opacity';
+            modal.innerHTML = `
+                <div class="bg-white rounded-xl shadow-2xl p-6 w-11/12 sm:w-96 transform scale-100 transition-transform">
+                    <h3 class="text-xl font-bold ${title.includes('Error') ? 'text-red-600' : 'text-blue-600'} mb-4">${title}</h3>
+                    <p class="text-gray-700 mb-6 whitespace-pre-wrap">${message}</p>
+                    <button onclick="document.getElementById('custom-alert-modal').remove()" class="w-full py-2 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700">
+                        OK
+                    </button>
+                </div>
+            `;
+            document.body.appendChild(modal);
+        };
+
+        // Initialize the application
+        document.addEventListener('DOMContentLoaded', render);
+    </script>
+</body>
+</html>

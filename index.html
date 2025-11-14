@@ -118,7 +118,10 @@
              const checked = document.querySelector(`input[name="${name}"]:checked`);
              return checked ? true : false;
         }
-
+        
+        /**
+         * ⭐ 체크박스 값을 배열로 가져옵니다. 체크된 항목이 없으면 빈 배열 []을 반환합니다.
+         */
         const getCheckboxValues = (name) => {
             const checkedBoxes = document.querySelectorAll(`input[name="${name}"]:checked`);
             return Array.from(checkedBoxes).map(cb => cb.value);
@@ -158,7 +161,8 @@
                 surveyData.gradeLevel = getRadioValue('gradeLevel');
                 surveyData.q1_a = getRadioValue('q1_a');
                 surveyData.q1_b = getRadioValue('q1_b');
-                surveyData.q1_c = getCheckboxValues('q1_c');
+                // ⭐ 체크박스: 항상 배열로 수집
+                surveyData.q1_c = getCheckboxValues('q1_c'); 
                 surveyData.q1_d = getRadioValue('q1_d');
                 surveyData.q1_e = getRadioValue('q1_e');
                 surveyData.q1_f = getRadioValue('q1_f');
@@ -188,17 +192,20 @@
                 currentPage = 4;
 
             } else if (currentPage === 4) {
-                // Stop Timer and calculate duration
+                
+                // 1. Timer: Stop Timer and calculate duration
                 readingEndTime = performance.now();
                 const duration = readingEndTime - readingStartTime;
-                surveyData.finalReadingDuration = Math.round(duration); // Store duration in ms for submission
+                // ⭐ 최종 데이터에 duration (ms) 저장
+                surveyData.finalReadingDuration = Math.round(duration); 
 
-                // Collect and validate Quiz data
+                // 2. Quiz: Collect and validate Quiz data
                 let quizValid = true;
                 for (let i = 1; i <= 7; i++) {
                     const key = `quiz_q${i}`;
-                    surveyData[key] = getRadioValue(key);
-                    if (!surveyData[key]) {
+                    const quizValue = getRadioValue(key);
+                    surveyData[key] = quizValue;
+                    if (!quizValue) {
                         quizValid = false;
                         break;
                     }
@@ -211,7 +218,9 @@
                 
                 // --- SUBMISSION LOGIC: Send data to the Node/Express server (server.js) ---
                 
-                // ⭐ 최종 수정된 Render URL 사용
+                // 서버 오류 가능성을 줄이기 위해, 제출 직전 데이터 구조를 다시 로그로 확인하는 것을 권장합니다.
+                // console.log("Submitting data:", surveyData);
+                
                 fetch(`${API_BASE_URL}/api/submit`, { 
                     method: 'POST',
                     headers: {
@@ -221,7 +230,13 @@
                 })
                 .then(response => {
                     if (!response.ok) {
-                        throw new Error(`HTTP status ${response.status}: Submission failed on the server.`);
+                        // 서버에서 500 응답이 왔을 때, 응답 본문을 읽어 더 자세한 에러 메시지를 표시하도록 시도할 수 있습니다.
+                        return response.json().then(errorData => {
+                            throw new Error(`HTTP status ${response.status}: ${errorData.message || 'Submission failed on the server.'}`);
+                        }).catch(() => {
+                            // JSON 파싱 실패 시 기본 에러 메시지
+                            throw new Error(`HTTP status ${response.status}: Submission failed on the server. (Could not parse error message.)`);
+                        });
                     }
                     return response.json();
                 })
@@ -245,7 +260,7 @@
         };
 
 
-        // --- Rendering Functions for Each Page (omitted for brevity, content is unchanged) ---
+        // --- Rendering Functions (unchanged content, kept for completeness) ---
         
         const renderPage1 = () => {
             const consentText = `
@@ -353,6 +368,7 @@
             const formHtml = questionData.map(q => {
                 const inputType = q.type === 'checkbox' ? 'checkbox' : 'radio';
                 const inputName = q.key;
+                // 체크박스/라디오에 따라 저장된 값 확인
                 const savedValue = q.type === 'checkbox' ? surveyData[q.key] : [surveyData[q.key]]; 
 
                 const optionsHtml = q.options.map(option => `

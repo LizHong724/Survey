@@ -54,6 +54,9 @@
     </div>
 
     <script>
+        // ⭐ 서버 URL을 Render 주소로 통일했습니다. (https 필수)
+        const API_BASE_URL = 'https://server-1-dacn.onrender.com';
+        
         // --- Application State and Data Model ---
         let currentPage = 1;
         let readingStartTime = 0;
@@ -71,7 +74,6 @@
             q1_d: '',
             q1_e: '',
             q1_f: '',
-            // Duration field key MUST match 'server.js' key.
             finalReadingDuration: 0, // Key used in server.js to insert into 'readingDuration' DB column
             // Reading Quiz (New 7 questions)
             quiz_q1: '',
@@ -167,11 +169,11 @@
                     return;
                 }
 
-                // Move to Page 3 (Survey 2 - Attention Span) <-- NEW ORDER
+                // Move to Page 3 (Survey 2 - Attention Span)
                 currentPage = 3;
 
             } else if (currentPage === 3) {
-                 // Collect and validate Survey 2 data <-- NEW ORDER
+                 // Collect and validate Survey 2 data
                 surveyData.q2_a = getRadioValue('q2_a');
                 surveyData.q2_b = getRadioValue('q2_b');
                 surveyData.q2_c = getRadioValue('q2_c');
@@ -181,12 +183,12 @@
                     return;
                 }
                 
-                // Move to Page 4 (Reading Passage & Quiz) and START TIMER <-- NEW ORDER
+                // Move to Page 4 (Reading Passage & Quiz) and START TIMER
                 readingStartTime = performance.now();
                 currentPage = 4;
 
             } else if (currentPage === 4) {
-                // Stop Timer and calculate duration <-- NEW ORDER
+                // Stop Timer and calculate duration
                 readingEndTime = performance.now();
                 const duration = readingEndTime - readingStartTime;
                 surveyData.finalReadingDuration = Math.round(duration); // Store duration in ms for submission
@@ -195,7 +197,6 @@
                 let quizValid = true;
                 for (let i = 1; i <= 7; i++) {
                     const key = `quiz_q${i}`;
-                    // Note: Radio value is captured as 'A', 'B', 'C', 'D'
                     surveyData[key] = getRadioValue(key);
                     if (!surveyData[key]) {
                         quizValid = false;
@@ -210,7 +211,8 @@
                 
                 // --- SUBMISSION LOGIC: Send data to the Node/Express server (server.js) ---
                 
-                fetch('https://server-1-dacn.onrender.com/api/submit', { 
+                // ⭐ 최종 수정된 Render URL 사용
+                fetch(`${API_BASE_URL}/api/submit`, { 
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json'
@@ -232,7 +234,7 @@
                 })
                 .catch((error) => {
                     console.error('Submission Error:', error);
-                    alertModal(`An error occurred while submitting the survey: ${error.message}. Please ensure the Node.js Express server (server.js) is running correctly on port 3000.`, 'Submission Failed');
+                    alertModal(`An error occurred while submitting the survey: ${error.message}. Please ensure the Node.js Express server is running correctly at ${API_BASE_URL}.`, 'Submission Failed');
                 });
                 
                 return; // Prevent immediate rendering, wait for fetch result
@@ -243,7 +245,7 @@
         };
 
 
-        // --- Rendering Functions for Each Page ---
+        // --- Rendering Functions for Each Page (omitted for brevity, content is unchanged) ---
         
         const renderPage1 = () => {
             const consentText = `
@@ -389,7 +391,6 @@
             `;
         };
         
-        // **NEW PAGE 3** (Previously Page 4, now moved before reading)
         const renderPage3 = () => {
             const questionData = [
                 {
@@ -449,7 +450,6 @@
             `;
         };
 
-        // **NEW PAGE 4** (Previously Page 3, now moved after Q2 survey)
         const renderPage4 = () => {
             const passageHtml = `
                 <div class="mb-10">
@@ -545,10 +545,10 @@
             
             // For Page 1's checkbox state preservation on back/refresh
             if (currentPage === 1 && document.getElementById('consentAgreed')) {
-                 document.getElementById('consentAgreed').checked = surveyData.consentAgreed;
-                 document.getElementById('consentAgreed').addEventListener('change', (e) => {
-                     surveyData.consentAgreed = e.target.checked;
-                 });
+                document.getElementById('consentAgreed').checked = surveyData.consentAgreed;
+                document.getElementById('consentAgreed').addEventListener('change', (e) => {
+                    surveyData.consentAgreed = e.target.checked;
+                });
             }
         };
 
